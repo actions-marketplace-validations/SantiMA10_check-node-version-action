@@ -1,4 +1,4 @@
-name: "Check node version"
+name: "Check node.js versions"
 description: "Ensure that you are using the same node version in all the different files the different configuration files"
 author: "@SantiMA10"
 branding:
