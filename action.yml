@@ -1,0 +1,66 @@
+name: "Check node version"
+description: "Ensure that you are using the same node version in all the different files the different configuration files"
+author: "@SantiMA10"
+branding:
+  icon: "terminal"
+  color: "blue"
+runs:
+  using: "composite"
+  steps:
+    - name: Validate Node.js version match
+      shell: bash
+      run: |
+        # 1. Validate .nvmrc (Required)
+        if [ -f .nvmrc ]; then
+          NVMRC_VER=$(cat .nvmrc | tr -d 'v\n\r' | xargs)
+          echo "✅ .nvmrc found: $NVMRC_VER"
+        else
+          echo "❌ ERROR: The .nvmrc file is required and was not found."
+          exit 1
+        fi
+        # Control variables
+        HAS_PKG=false
+        HAS_DOCKER=false
+        MISMATCH=false
+        # 2. Validate package.json (If it exists, it must match)
+        if [ -f package.json ]; then
+          HAS_PKG=true
+          PKG_VER=$(jq -r '.engines.node' package.json | tr -d '^~>=<' | xargs)
+          
+          if [ "$PKG_VER" != "null" ] && [ -n "$PKG_VER" ]; then
+            echo "✅ package.json found. Version: $PKG_VER"
+            if [ "$NVMRC_VER" != "$PKG_VER" ]; then
+              echo "❌ ERROR: The version in package.json ($PKG_VER) does not match .nvmrc ($NVMRC_VER)."
+              MISMATCH=true
+            fi
+          else
+            echo "⚠️ package.json exists, but 'engines.node' is not defined."
+          fi
+        fi
+        # 3. Validate Dockerfile (If it exists, it must match)
+        if [ -f Dockerfile ]; then
+          HAS_DOCKER=true
+          DOCKER_VER=$(grep -i '^FROM node:' Dockerfile | cut -d ':' -f 2 | cut -d '-' -f 1 | xargs)
+          
+          if [ -n "$DOCKER_VER" ]; then
+            echo "✅ Dockerfile found. Version: $DOCKER_VER"
+            if [ "$NVMRC_VER" != "$DOCKER_VER" ]; then
+              echo "❌ ERROR: The version in Dockerfile ($DOCKER_VER) does not match .nvmrc ($NVMRC_VER)."
+              MISMATCH=true
+            fi
+          else
+             echo "⚠️ Dockerfile exists, but does not use the 'node:' base image."
+          fi
+        fi
+        # 4. Check that at least package.json or Dockerfile exists
+        if [ "$HAS_PKG" = false ] && [ "$HAS_DOCKER" = false ]; then
+          echo "❌ ERROR: At least one package.json or Dockerfile must exist in the repository."
+          exit 1
+        fi
+        # 5. Resolve final state
+        if [ "$MISMATCH" = true ]; then
+          echo "❌ FINAL ERROR: Discrepancies found in Node.js versions."
+          exit 1
+        else
+          echo "🎉 SUCCESS: Versions match correctly in the found files."
+        fi
